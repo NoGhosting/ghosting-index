@@ -1,6 +1,6 @@
 # ADR-0006: Per-stage results plus one combined index with explicit weights
 
-**Status:** Accepted · **Date:** 2026-12-07
+**Status:** Superseded by [ADR-0011](0011-approve-weights-null-index-when-suppressed.md) · **Date:** 2026-12-07
 
 ## Context
 

@@ -25,10 +25,14 @@ Status values: `Proposed` · `Accepted` · `Superseded by ADR-NNNN` · `Deprecat
 | [0003](0003-only-aggregated-reports-leave-the-job-board.md) | Only aggregated reports leave the job board | Accepted |
 | [0004](0004-publish-as-general-phenomenon.md) | Publish as a general phenomenon, defer company recognitions | Accepted |
 | [0005](0005-clock-resets-on-any-process-information.md) | Clock resets on any process information; stage tracked separately | Accepted |
-| [0006](0006-per-stage-results-and-weighted-index.md) | Per-stage results plus one combined index with explicit weights | Accepted |
+| [0006](0006-per-stage-results-and-weighted-index.md) | Per-stage results plus one combined index with explicit weights | Superseded by ADR-0011 |
 | [0007](0007-canonical-dimensions-mapped-by-job-boards.md) | Canonical dimensions mapped by job boards; only stage is required | Accepted |
 | [0008](0008-derive-state-from-events.md) | Derive application state from events | Accepted |
 | [0009](0009-spec-first-with-test-vectors.md) | Spec first, conformance via language-agnostic test vectors | Accepted |
 | [0010](0010-pure-runtime-agnostic-core.md) | Pure, zero-dependency, runtime-agnostic core package | Accepted |
+| [0011](0011-approve-weights-null-index-when-suppressed.md) | Approve weights 1/2/3; no combined index when a stage is suppressed | Accepted |
+| [0012](0012-incidents-require-explicit-confirmation.md) | Ghosting incidents require explicit confirmation by the candidate | Accepted |
+| [0013](0013-follow-up-check-in-late-reply-keeps-incident.md) | Follow-up check-in at day 60; a late reply never removes an incident | Accepted |
+| [0014](0014-check-in-limit-10-and-180-days.md) | Check-in limit of 10 per application and 180 days | Accepted |
 
 Source of truth for the rules themselves: [SPEC.md](../../SPEC.md).

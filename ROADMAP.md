@@ -16,7 +16,8 @@ Legend: ✅ done · 🚧 in progress · 🔜 next · 💡 later
 | Item | Status |
 |---|---|
 | [SPEC.md](SPEC.md) draft 0.1.0: terms, stages, check-in schedule, state, data model, metrics, anonymisation, report format | ✅ |
-| Open questions ([SPEC §16](SPEC.md#16-open-questions)): combined index weights, day-60 check-in, check-in limit, `job_category` list | 🚧 |
+| SPEC 0.2.0: explicit confirmation of incidents, day-60 follow-up, check-in limit 10 / 180 days, weights 1/2/3 ([ADR-0011](docs/adr/0011-approve-weights-null-index-when-suppressed.md) to [ADR-0014](docs/adr/0014-check-in-limit-10-and-180-days.md)) | ✅ |
+| `job_category` list review against the first job board ([SPEC §16](SPEC.md#16-open-questions)) | 💡 |
 | `test-vectors/`: per-application cases (events + `now` → state, stage, incidents, check-in schedule) and aggregation sets (threshold of 20, secondary suppression) | 🔜 |
 | `schema/report.schema.json` | 🔜 |
 

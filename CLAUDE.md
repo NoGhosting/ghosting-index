@@ -23,7 +23,7 @@ settled decision or a methodology rule comes with a new or superseding ADR.
 
 ## Model and responsibilities (settled decisions)
 
-These decisions are settled (reasoning in ADR-0002 to ADR-0010). Do not challenge them without a
+These decisions are settled (reasoning in `docs/adr/`). Do not challenge them without a
 concrete reason; if you have one, say so explicitly instead of changing the approach.
 
 - **"Like Firebase/FirebaseUI" model:** we ship building blocks (logic, hooks, UI examples).
@@ -38,7 +38,13 @@ concrete reason; if you have one, say so explicitly instead of changing the appr
   (including "decision next week"), not only on a stage change.
 - **Stage is tracked separately** (`applied` / `in_process` / `final`) to weigh severity:
   ghosting at `final` is the most severe, after sending a CV (`applied`) the least.
-- **Report:** separate results per stage + one combined index with explicit weights.
+- **Incidents only on explicit confirmation** by the candidate (`no_contact` to the day-30
+  check-in). Candidate non-response is recorded and reported (`response_rate`), never
+  interpreted as ghosting or as contact.
+- **A late reply never removes an incident**: it is recorded as a qualifier (`late_reply_rate`,
+  day-60 follow-up check-in); late closures don't count towards `closure_rate`.
+- **Report:** separate results per stage + one combined index with explicit weights 1/2/3;
+  the index is `null` when any stage is suppressed.
 - **Categories:** job boards map their job categories to canonical lists. Dimensions other than
   stage are optional.
 - Methodology constants (14 / 30 days, check-in limit, anonymisation threshold of 20) live in the

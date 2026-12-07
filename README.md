@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: Draft.** The methodology ([SPEC.md](SPEC.md), v0.1.0) is under review; the reference
+> **Status: Draft.** The methodology ([SPEC.md](SPEC.md), v0.2.0) is under review; the reference
 > implementation is being built. Looking for **job boards to join the first edition** of the
 > NoGhosting Index. [See below ↓](#-job-boards-join-the-first-edition)
 
@@ -49,9 +49,12 @@ after the candidate clicks "apply".
    candidate gets a one-click question: "Has the company contacted you?" (signed link, no login).
 3. **Any process information resets the clock**, including "decision next week", not only a stage
    change. The stage (`applied` / `in_process` / `final`) is tracked separately.
-4. **30 days of silence = a ghosting incident** at the current stage. Silence after the final
-   interview weighs more than silence after sending a CV.
-5. **Quarterly report.** The job board computes an aggregated report (per-stage rates, a combined
+4. **30 days of silence, confirmed by the candidate = a ghosting incident** at the current stage.
+   A candidate who doesn't answer is recorded as a non-response, never counted either way.
+   Silence after the final interview weighs more than silence after sending a CV.
+5. **Follow-up at day 60.** Did the company reply late? A late reply is recorded, but it does not
+   undo the ghosting.
+6. **Quarterly report.** The job board computes an aggregated report (per-stage rates, a combined
    index with explicit weights, feedback-loop metrics), applies anonymisation thresholds, and sends
    it to NoGhosting as a JSON file.
 
@@ -75,7 +78,7 @@ Full rules, definitions and denominators: **[SPEC.md](SPEC.md)**.
 
 | Part | | Status |
 | --- | --- | --- |
-| [SPEC.md](SPEC.md) | Technology-agnostic methodology: data model, schedule, metrics, anonymisation, report format | 🚧 draft 0.1.0 |
+| [SPEC.md](SPEC.md) | Technology-agnostic methodology: data model, schedule, metrics, anonymisation, report format | 🚧 draft 0.2.0 |
 | `test-vectors/` | JSON fixtures (events + `now` → expected state; aggregation sets → expected report) for checking any implementation | 🔜 |
 | `@noghosting/ghosting-index` | Pure TypeScript core: zero dependencies, zero I/O, ESM. Runs in the browser, Node and Deno (Supabase Edge Functions) | 🔜 |
 | `@noghosting/ghosting-index/server` | Signed "one click, no login" answer links (HMAC via WebCrypto) | 🔜 |
@@ -112,7 +115,8 @@ Priorities and order: **[ROADMAP.md](ROADMAP.md)**. Why it's built this way:
   does not count.
 - **Anchor**: the moment of the latest process information; the 14/30-day clock runs from it.
 - **Ghosting incident**: 30 days without process information while the application is open,
-  attributed to the stage the candidate was at.
+  explicitly confirmed by the candidate, attributed to the stage the candidate was at.
+- **Late reply**: the company replies after an incident. Recorded, but the incident stays.
 - **Broken promise**: an incident after the company gave a timeline ("decision next week").
 - **State is derived, not stored**: the job board stores events; `deriveState(events, now)`
   computes the current state, so a methodology fix needs no data migration.
