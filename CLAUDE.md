@@ -1,87 +1,93 @@
 # CLAUDE.md
 
-Repozytorium `noghosting-index` (organizacja GitHub `noghosting`, licencja MIT, **repo publiczne**).
-Klocki dla job boardów do badania ghostingu kandydatów: jak często i na którym etapie rekrutacji
-kandydaci zostają bez odpowiedzi.
+Repository `noghosting-index` (GitHub organization `noghosting`, MIT license, **public repo**).
+Building blocks for job boards that want to measure candidate ghosting: how often, and at which
+recruitment stage, candidates are left without an answer.
 
-**Źródło prawdy to [SPEC.md](SPEC.md).** Kod, wektory testowe, schemat i szablony mają być z nim
-zgodne. Gdy kod i SPEC się rozjeżdżają, nie zmieniaj metodologii po cichu: wskaż rozbieżność
-i zaproponuj poprawkę SPEC albo kodu.
+**[SPEC.md](SPEC.md) is the source of truth.** Code, test vectors, schema and templates must match
+it. If code and SPEC diverge, do not silently change the methodology: point out the mismatch and
+propose a fix to either the SPEC or the code.
 
-## Model i podział odpowiedzialności (decyzje podjęte)
+## Language
 
-Te decyzje są ustalone. Nie podważaj ich bez konkretnego powodu; jeśli taki widzisz, powiedz
-o nim wprost zamiast zmieniać podejście.
+- **Everything in the repo is in English**: code, identifiers, comments, docs (README, SPEC,
+  CLAUDE.md), test vectors, schema, commit messages.
+- The only exception: `templates/rodo/` ships both PL and EN versions, because the templates are
+  meant for Polish candidates and job boards.
+- Conversation with the owner in chat is in Polish.
 
-- **Model „jak Firebase/FirebaseUI”:** dostarczamy klocki (logika, hooki, przykłady UI). Job board
-  sam implementuje i spina całość: baza, auth, RLS, wysyłka wiadomości.
-- **Portal jest administratorem danych.** NoGhosting nie bierze odpowiedzialności za przepływ
-  danych. Kod biblioteczny nie robi I/O, nie wysyła niczego i nie zakłada konkretnej bazy.
-- **Do NoGhosting trafia wyłącznie zagregowany raport JSON** (na start plik, bez endpointu).
-  Indeks NoGhosting powstaje z raportów portali.
-- **Publikacja tylko jako zjawisko ogólne**, bez wskazywania firm. Wyróżnienia firm (lista
-  pozytywna) są odłożone na później (SPEC, sekcja 15). Nie implementuj ich.
-- **Zegar 14/30 dni zeruje się przy KAŻDEJ informacji od firmy o procesie** (także „decyzja
-  w przyszłym tygodniu”), nie tylko przy zmianie etapu.
-- **Etap śledzimy osobno** (`applied` / `in_process` / `final`) do oceny wagi: ghosting na etapie
-  `final` jest najcięższy, po CV (`applied`) najlżejszy.
-- **Raport:** wyniki osobno dla każdego etapu + jeden wskaźnik łączny z jawnymi wagami.
-- **Kategorie:** portale mapują swoje kategorie ofert na listy kanoniczne. Wymiary poza etapem
-  są opcjonalne.
-- Stałe metodologii (14 / 30 dni, limit pytań, próg anonimizacji 20) są w SPEC; nie wolno ich
-  parametryzować w sposób, który pozwoliłby portalowi zmienić je w raporcie do Indeksu.
+## Model and responsibilities (settled decisions)
 
-## Pierwszy partner
+These decisions are settled. Do not challenge them without a concrete reason; if you have one,
+say so explicitly instead of changing the approach.
 
-Agregator ofert pracy, stack: React + TypeScript + Supabase (Edge Functions na Deno) + Postgres.
-To wyznacza priorytety (ESM, kompatybilność z Deno przez `npm:`, przykład Supabase).
+- **"Like Firebase/FirebaseUI" model:** we ship building blocks (logic, hooks, UI examples).
+  The job board implements and wires everything itself: database, auth, RLS, message delivery.
+- **The job board is the data controller.** NoGhosting takes no responsibility for the data flow.
+  Library code does no I/O, sends nothing, and assumes no particular database.
+- **NoGhosting receives only an aggregated JSON report** (a file to start with, no endpoint).
+  The NoGhosting Index is built from job boards' reports.
+- **Results are published only as a general phenomenon**, without naming companies. Company
+  recognitions (positive list) are deferred (SPEC, section 15). Do not implement them.
+- **The 14/30-day clock resets on EVERY piece of process information from the company**
+  (including "decision next week"), not only on a stage change.
+- **Stage is tracked separately** (`applied` / `in_process` / `final`) to weigh severity:
+  ghosting at `final` is the most severe, after sending a CV (`applied`) the least.
+- **Report:** separate results per stage + one combined index with explicit weights.
+- **Categories:** job boards map their job categories to canonical lists. Dimensions other than
+  stage are optional.
+- Methodology constants (14 / 30 days, check-in limit, anonymisation threshold of 20) live in the
+  SPEC; do not make them configurable in a way that would let a job board change them in a report
+  submitted to the Index.
 
-**Nazwy partnera NIE wpisujemy nigdzie w repo**: ani w kodzie, ani w komentarzach, przykładach,
-testach, dokumentacji czy komunikatach commitów. W przykładach używaj neutralnych nazw
-(np. `portal-partnerski`, `example-portal`).
+## First partner
 
-## Zasady pracy
+A job ads aggregator. Stack: React + TypeScript + Supabase (Edge Functions on Deno) + Postgres.
+This sets priorities (ESM, Deno compatibility via `npm:`, a Supabase example).
 
-- **Git robi właściciel.** Zakaz: `commit`, `push`, `merge`, `checkout`, `switch`, `add`, `reset`,
-  `stash`, `rebase` i wszystkiego, co zmienia stan repo. Dozwolony tylko git do odczytu
+**Never put the partner's name anywhere in the repo**: not in code, comments, examples, tests,
+docs or commit messages. Use neutral names in examples (e.g. `example-portal`).
+
+## Working rules
+
+- **The owner does git.** Forbidden: `commit`, `push`, `merge`, `checkout`, `switch`, `add`,
+  `reset`, `stash`, `rebase` and anything else that changes repo state. Read-only git only
   (`status`, `diff`, `log`, `show`, `blame`).
-- **Na koniec każdego etapu** zaproponuj komunikat commita w formacie Conventional Commits
-  (`feat:`, `docs:`, `test:`, `chore:` …) z linią `Co-Authored-By`.
-- **Etapy po kolei, z przerwą na akceptację właściciela** po każdym. Nie przechodź do następnego
-  etapu bez zgody.
-- **Rozmowa prozą**, nie formularze wyboru. Pytania i opcje opisuj w zwykłym tekście.
-- **Biblioteki:** przed użyciem API sprawdź aktualną dokumentację (np. Context7), nie polegaj
-  na pamięci.
-- Język: SPEC i szablony RODO po polsku (szablony także EN); README, kod, identyfikatory i komentarze
-  w kodzie po angielsku.
+- **At the end of each stage**, propose a Conventional Commits message (`feat:`, `docs:`, `test:`,
+  `chore:` …) with a `Co-Authored-By` line.
+- **Stages in order, pausing for the owner's approval** after each one. Do not start the next
+  stage without approval.
+- **Talk in prose**, not choice forms. Describe questions and options in plain text.
+- **Libraries:** check current documentation (e.g. Context7) before using an API; do not rely on
+  memory.
 
-## Plan etapów
+## Stage plan
 
 1. CLAUDE.md.
-2. Otwarte kwestie z sekcji 16 SPEC (wagi 1/2/3, pytanie w 60. dniu, limit 8 pytań / 180 dni,
-   lista `job_category`) → aktualizacja SPEC.
-3. `test-vectors/`: przypadki JSON (zdarzenia + `now` → oczekiwany stan, etap, incydenty,
-   harmonogram pytań), m.in. „rozmowa finałowa → decyzja w przyszłym tygodniu → 30 dni ciszy”
-   (złamana obietnica), rezygnacja kandydata, późna odpowiedź po incydencie, limit pytań;
-   zestawy agregacyjne z progiem 20 i ukrywaniem wtórnym.
-4. Monorepo (npm workspaces) + paczka `@noghosting/ghosting-index`: czysty TypeScript,
-   zero zależności runtime, zero I/O, ESM, działa w przeglądarce, Node i Deno (`npm:`).
+2. Open questions from SPEC section 16 (weights 1/2/3, day-60 check-in, limit of 8 check-ins /
+   180 days, `job_category` list) → update SPEC.
+3. `test-vectors/`: JSON cases (events + `now` → expected state, stage, incidents, check-in
+   schedule), incl. "final interview → decision next week → 30 days of silence" (broken promise),
+   candidate withdrawal, late reply after an incident, check-in limit; aggregation sets covering
+   the threshold of 20 and secondary suppression.
+4. Monorepo (npm workspaces) + package `@noghosting/ghosting-index`: pure TypeScript, zero runtime
+   dependencies, zero I/O, ESM, runs in the browser, Node and Deno (`npm:`).
    API: `deriveState(events, now)`, `dueCheckIns(applications, now)`, `applyAnswer`,
-   `buildReport(records, opts)`. TDD: najpierw testy na `test-vectors/`.
-5. Podścieżka `/server`: `signAnswerLink` / `verifyAnswerLink` (HMAC przez WebCrypto) dla linków
-   „1 klik, bez logowania”.
-6. `@noghosting/react`: hooki headless (`useApplyPrompt`, `useCheckIn`, `useTracker`) + przykładowe
-   komponenty do skopiowania.
-7. `schema/report.schema.json` i `templates/rodo/` (PL/EN: checkbox zgody na dobrowolne pytania,
-   fragment klauzuli informacyjnej, rekomendacje retencji; oznaczone jako wzór do weryfikacji
-   przez prawnika).
-8. `examples/supabase/` jako ilustracja (nie gwarantowany element): tabela zdarzeń, edge function
-   z harmonogramem.
+   `buildReport(records, opts)`. TDD: tests against `test-vectors/` first.
+5. Subpath `/server`: `signAnswerLink` / `verifyAnswerLink` (HMAC via WebCrypto) for
+   "one click, no login" links.
+6. `@noghosting/react`: headless hooks (`useApplyPrompt`, `useCheckIn`, `useTracker`) + example
+   components to copy.
+7. `schema/report.schema.json` and `templates/rodo/` (PL/EN: consent checkbox for the voluntary
+   check-ins, privacy-notice excerpt, retention recommendations; marked as templates to be
+   reviewed by a lawyer).
+8. `examples/supabase/` as an illustration (not a guaranteed deliverable): events table, edge
+   function with the schedule.
 
-## Zasady techniczne (dla etapów 4+)
+## Technical rules (stages 4+)
 
-- `@noghosting/ghosting-index`: bez zależności runtime, bez `Date.now()` w logice (czas zawsze
-  przekazywany jako `now`), bez API specyficznych dla Node (`Buffer`, `fs`, `crypto` z Node).
-  Kryptografia tylko przez WebCrypto (`globalThis.crypto.subtle`).
-- Stan aplikacji jest wyliczany ze zdarzeń (`deriveState`), nie przechowywany jako źródło prawdy.
-- Implementacja referencyjna MUSI przechodzić wszystkie `test-vectors/` w CI.
+- `@noghosting/ghosting-index`: no runtime dependencies, no `Date.now()` in logic (time is always
+  passed in as `now`), no Node-specific APIs (`Buffer`, `fs`, Node `crypto`). Crypto only via
+  WebCrypto (`globalThis.crypto.subtle`).
+- Application state is derived from events (`deriveState`), never stored as the source of truth.
+- The reference implementation MUST pass all `test-vectors/` in CI.
