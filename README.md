@@ -1,4 +1,4 @@
-# noghosting-index
+# ghosting-index
 
 Open-source building blocks for job boards that want to measure candidate ghosting:
 how often, and at which recruitment stage, candidates are left without an answer.

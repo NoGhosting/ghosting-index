@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Repository `noghosting-index` (GitHub organization `noghosting`, MIT license, **public repo**).
+Repository `noghosting/ghosting-index` (GitHub organization `noghosting`, MIT license, **public repo**).
 Building blocks for job boards that want to measure candidate ghosting: how often, and at which
 recruitment stage, candidates are left without an answer.
 
