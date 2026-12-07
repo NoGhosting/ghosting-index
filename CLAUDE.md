@@ -8,6 +8,11 @@ recruitment stage, candidates are left without an answer.
 it. If code and SPEC diverge, do not silently change the methodology: point out the mismatch and
 propose a fix to either the SPEC or the code.
 
+Repo docs: [README.md](README.md) (overview, status), [ROADMAP.md](ROADMAP.md) (status per item;
+update it when a stage is finished), [CONTRIBUTING.md](CONTRIBUTING.md) (workflow, methodology
+change process), [docs/adr/](docs/adr/README.md) (reasoning behind decisions). A change to a
+settled decision or a methodology rule comes with a new or superseding ADR.
+
 ## Language
 
 - **Everything in the repo is in English**: code, identifiers, comments, docs (README, SPEC,
@@ -18,8 +23,8 @@ propose a fix to either the SPEC or the code.
 
 ## Model and responsibilities (settled decisions)
 
-These decisions are settled. Do not challenge them without a concrete reason; if you have one,
-say so explicitly instead of changing the approach.
+These decisions are settled (reasoning in ADR-0002 to ADR-0010). Do not challenge them without a
+concrete reason; if you have one, say so explicitly instead of changing the approach.
 
 - **"Like Firebase/FirebaseUI" model:** we ship building blocks (logic, hooks, UI examples).
   The job board implements and wires everything itself: database, auth, RLS, message delivery.
