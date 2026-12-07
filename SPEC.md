@@ -1,166 +1,170 @@
-# NoGhosting Index: specyfikacja badania ghostingu dla job boardów
+# NoGhosting Index: candidate ghosting study specification for job boards
 
-> Wersja specyfikacji: **0.1.0 (szkic)** · Status: do przeglądu · Licencja: MIT
+> Specification version: **0.1.0 (draft)** · Status: under review · License: MIT
 >
-> Dokument jest niezależny od technologii. Opisuje **co** portal ma mierzyć i **jak** liczyć wyniki,
-> żeby raporty z różnych portali były porównywalne. Paczki `@noghosting/*` to referencyjna
-> implementacja dla TypeScript/React. Portal w innym stacku implementuje tę specyfikację sam
-> i sprawdza zgodność na wektorach testowych (`test-vectors/`).
+> This document is technology-agnostic. It describes **what** a job board measures and **how**
+> results are computed, so that reports from different job boards are comparable. The
+> `@noghosting/*` packages are the reference implementation for TypeScript/React. A job board on
+> a different stack implements this specification itself and checks conformance against the test
+> vectors (`test-vectors/`).
 
-Słowa **MUSI**, **POWINIEN** i **MOŻE** mają znaczenie jak w RFC 2119 (MUST / SHOULD / MAY).
+The key words **MUST**, **MUST NOT**, **SHOULD** and **MAY** are to be interpreted as described
+in RFC 2119.
 
 ---
 
-## 1. Cel i zakres
+## 1. Goal and scope
 
-**Cel:** zmierzyć, jak często i na którym etapie rekrutacji kandydaci zostają bez odpowiedzi
-(ghosting), oraz jak domyka się pętla informacji zwrotnej. Wyniki publikujemy wyłącznie jako
-zjawisko ogólne: skala, rozkład według etapów i kategorii, konsekwencje.
+**Goal:** measure how often, and at which recruitment stage, candidates are left without an
+answer (ghosting), and how well the feedback loop is closed. Results are published only as a
+general phenomenon: scale, distribution by stage and category, consequences.
 
-**W zakresie:**
-- model danych aplikacji i zdarzeń,
-- harmonogram pytań kontrolnych do kandydata,
-- reguły klasyfikacji (kiedy zachodzi ghosting i na jakim etapie),
-- metryki i ich mianowniki,
-- reguły anonimizacji,
-- format raportu przekazywanego do NoGhosting.
+**In scope:**
+- data model for applications and events,
+- check-in schedule for the candidate,
+- classification rules (when ghosting occurs and at which stage),
+- metrics and their denominators,
+- anonymisation rules,
+- format of the report submitted to NoGhosting.
 
-**Poza zakresem** (decyzje i implementacja portalu):
-- logowanie i tożsamość kandydata, uprawnienia, polityki dostępu do bazy,
-- przechowywanie danych, kopie zapasowe, retencja,
-- wysyłka wiadomości (e-mail, push, SMS) i jej treść graficzna,
-- podstawa prawna przetwarzania i klauzule informacyjne (są wzory w `templates/rodo/`).
+**Out of scope** (decisions and implementation of the job board):
+- candidate login and identity, permissions, database access policies,
+- data storage, backups, retention,
+- message delivery (e-mail, push, SMS) and its visual design,
+- legal basis for processing and privacy notices (templates are in `templates/rodo/`).
 
-## 2. Podział odpowiedzialności
+## 2. Division of responsibilities
 
-Portal jest **administratorem danych** kandydatów. NoGhosting dostarcza metodologię i kod,
-a otrzymuje wyłącznie zagregowany raport bez danych osobowych.
+The job board is the **data controller** for candidate data. NoGhosting provides the methodology
+and code, and receives only an aggregated report with no personal data.
 
 ```mermaid
 flowchart LR
-  subgraph Portal["Job board (administrator danych)"]
-    UI["UI portalu<br/>modal, tracker, pytania"]
-    BE["Backend portalu<br/>baza, harmonogram, wysyłka"]
-    LIB["@noghosting/ghosting-index<br/>(logika, bez I/O)"]
+  subgraph Portal["Job board (data controller)"]
+    UI["Job board UI<br/>modal, tracker, check-ins"]
+    BE["Job board backend<br/>database, schedule, delivery"]
+    LIB["@noghosting/ghosting-index<br/>(logic, no I/O)"]
     UI <--> BE
-    UI -. używa .-> LIB
-    BE -. używa .-> LIB
+    UI -. uses .-> LIB
+    BE -. uses .-> LIB
   end
-  K(("Kandydat")) <--> UI
-  BE -- "raport JSON<br/>(zagregowany, bez danych osobowych)" --> NG["NoGhosting<br/>Indeks NoGhosting"]
-  NG -- "publikacja: zjawisko ogólne,<br/>bez wskazywania firm" --> P(("Opinia publiczna"))
+  K(("Candidate")) <--> UI
+  BE -- "JSON report<br/>(aggregated, no personal data)" --> NG["NoGhosting<br/>NoGhosting Index"]
+  NG -- "publication: general phenomenon,<br/>no companies named" --> P(("Public"))
 ```
 
-| Obszar | Portal | NoGhosting |
+| Area | Job board | NoGhosting |
 |---|---|---|
-| Dane kandydatów, zgody, RODO | ✅ | ❌ (nie widzi) |
-| Baza, harmonogram, wysyłka pytań | ✅ | ❌ |
-| UI (modal, tracker, ekrany pytań) | ✅ (może użyć hooków i przykładów) | dostarcza klocki |
-| Logika klasyfikacji i agregacji | używa paczki lub implementuje SPEC | ✅ utrzymuje |
-| Raport kwartalny | generuje i przekazuje | odbiera, łączy, publikuje |
+| Candidate data, consent, GDPR | ✅ | ❌ (no access) |
+| Database, schedule, sending check-ins | ✅ | ❌ |
+| UI (modal, tracker, check-in screens) | ✅ (may use hooks and examples) | provides building blocks |
+| Classification and aggregation logic | uses the package or implements the SPEC | ✅ maintains |
+| Quarterly report | generates and submits | receives, merges, publishes |
 
-## 3. Przepływ
+## 3. Flow
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor K as Kandydat
-  participant UI as UI portalu
-  participant BE as Backend portalu
+  actor K as Candidate
+  participant UI as Job board UI
+  participant BE as Job board backend
   participant NG as NoGhosting
 
-  K->>UI: „Aplikuj u źródła” (przejście do oferty)
-  UI->>K: Modal: „Wysłałeś aplikację?” + checkbox udziału w badaniu
-  K->>UI: Tak + zgoda
-  UI->>BE: zapis aplikacji (etap = applied, anchor = teraz, consent_version)
-  loop co dzień
-    BE->>BE: dueCheckIns(now) → komu wysłać pytanie
-    BE->>K: pytanie kontrolne (link podpisany, 1 klik)
-    K->>BE: odpowiedź → applyAnswer()
+  K->>UI: "Apply at source" (go to the job ad)
+  UI->>K: Modal: "Did you send your application?" + study consent checkbox
+  K->>UI: Yes + consent
+  UI->>BE: save application (stage = applied, anchor = now, consent_version)
+  loop daily
+    BE->>BE: dueCheckIns(now) → who gets a check-in
+    BE->>K: check-in (signed link, one click)
+    K->>BE: answer → applyAnswer()
   end
-  Note over BE: brak informacji przez 30 dni<br/>od ostatniej informacji = ghosting na bieżącym etapie
-  BE->>BE: buildReport(okres) (co kwartał)
-  BE->>NG: raport JSON
+  Note over BE: no information for 30 days<br/>since the last information = ghosting at the current stage
+  BE->>BE: buildReport(period) (quarterly)
+  BE->>NG: JSON report
 ```
 
-## 4. Pojęcia
+## 4. Terms
 
-| Pojęcie | Definicja |
+| Term | Definition |
 |---|---|
-| **Aplikacja** | Jedna deklaracja kandydata, że zaaplikował na konkretną ofertę, ze zgodą na udział w badaniu. Aplikacje bez zgody nie wchodzą do badania. |
-| **Etap** | Miejsce kandydata w procesie, deklarowane przez kandydata (sekcja 5). |
-| **Informacja o procesie** | Każdy kontakt firmy z kandydatem dotyczący tej aplikacji: zaproszenie, przejście dalej, informacja o terminie („decyzja w przyszłym tygodniu”), odmowa, oferta. Automatyczne potwierdzenie przyjęcia CV **nie jest** informacją o procesie. |
-| **Anchor** | Moment ostatniej informacji o procesie (na początku: moment aplikacji). Od niego liczony jest zegar. |
-| **Pytanie kontrolne** | Krótkie pytanie do kandydata, wysyłane według harmonogramu (sekcja 6). |
-| **Incydent ghostingu** | 30 dni bez informacji o procesie od anchora, gdy aplikacja nie jest zamknięta. Przypisany do etapu, na którym kandydat był w chwili ciszy. |
-| **Złamana obietnica** | Incydent ghostingu, którego anchorem była informacja o terminie (`timeline_info`). |
-| **Domknięcie** | Zakończenie aplikacji jawnym wynikiem: odmową albo ofertą. |
+| **Application** | A single declaration by the candidate that they applied for a specific job ad, with consent to take part in the study. Applications without consent are not part of the study. |
+| **Stage** | The candidate's position in the process, as declared by the candidate (section 5). |
+| **Process information** | Any contact from the company with the candidate about this application: invitation, moving forward, timeline information ("decision next week"), rejection, offer. An automatic confirmation of receipt of the CV **is not** process information. |
+| **Anchor** | The moment of the most recent process information (initially: the moment of application). The clock runs from it. |
+| **Check-in** | A short question to the candidate, sent according to the schedule (section 6). |
+| **Ghosting incident** | 30 days without process information since the anchor while the application is not closed. Attributed to the stage the candidate was at when the silence occurred. |
+| **Broken promise** | A ghosting incident whose anchor was timeline information (`timeline_info`). |
+| **Closure** | The end of an application with an explicit outcome: rejection or offer. |
 
-> **Definicja ghostingu (publikowana):** brak jakiejkolwiek informacji od firmy przez 30 dni
-> od aplikacji lub od ostatniej informacji o procesie.
+> **Definition of ghosting (published):** no information whatsoever from the company for 30 days
+> after the application or after the most recent process information.
 
-## 5. Etapy i waga
+## 5. Stages and weight
 
-| Kod | Etap | Waga konsekwencji |
+| Code | Stage | Severity weight |
 |---|---|---|
-| `applied` | Po wysłaniu CV, przed pierwszym kontaktem merytorycznym | najniższa |
-| `in_process` | Rozmowy, zadania, testy w toku | średnia |
-| `final` | Po ostatnim etapie, oczekiwanie na decyzję lub ofertę | najwyższa |
+| `applied` | After sending the CV, before the first substantive contact | lowest |
+| `in_process` | Interviews, assignments, tests in progress | medium |
+| `final` | After the last stage, waiting for a decision or offer | highest |
 
-- Etap MUSI być deklarowany przez kandydata przy każdej informacji o procesie, która go zmienia.
-- Etap nigdy nie cofa się automatycznie. Kandydat MOŻE go poprawić.
-- Waga wpływa wyłącznie na wskaźnik łączny (sekcja 9.3). Wyniki dla etapów są zawsze
-  publikowane osobno.
+- The stage MUST be declared by the candidate with every piece of process information that
+  changes it.
+- The stage never moves backwards automatically. The candidate MAY correct it.
+- The weight affects only the combined index (section 9.3). Per-stage results are always
+  published separately.
 
-## 6. Harmonogram pytań kontrolnych
+## 6. Check-in schedule
 
-Zegar startuje od **anchora** i jest **zerowany przy każdej informacji o procesie**
-(nie tylko przy zmianie etapu).
+The clock starts at the **anchor** and **resets on every piece of process information**
+(not only on a stage change).
 
-| Dzień od anchora | Akcja |
+| Day since anchor | Action |
 |---|---|
-| 14 | Pytanie kontrolne #1: „Czy firma odezwała się od ostatniego razu?” |
-| 30 | Pytanie kontrolne #2: „Minęło 30 dni. Czy firma się odezwała?” |
-| 30, brak informacji | Incydent ghostingu na bieżącym etapie. Koniec automatycznych pytań. |
+| 14 | Check-in #1: "Has the company contacted you since last time?" |
+| 30 | Check-in #2: "It has been 30 days. Has the company contacted you?" |
+| 30, no information | Ghosting incident at the current stage. End of automatic check-ins. |
 
-Odpowiedzi na pytanie kontrolne:
+Answers to a check-in:
 
-| Kod | Odpowiedź kandydata | Skutek |
+| Code | Candidate's answer | Effect |
 |---|---|---|
-| `no_contact` | Cisza, brak odpowiedzi | bez zmian (dzień 30 → incydent) |
-| `next_stage` | Przeszedłem dalej (+ nowy etap) | anchor = teraz, etap = nowy |
-| `timeline_info` | Dostałem informację o procesie, bez decyzji (np. termin) | anchor = teraz, etap bez zmian |
-| `rejected` | Odmowa | zamknięcie: domknięte |
-| `offer` | Oferta | zamknięcie: domknięte |
-| `withdrawn` | Sam zrezygnowałem | zamknięcie: wyłączone z mianowników ghostingu |
+| `no_contact` | Silence, no answer | no change (day 30 → incident) |
+| `next_stage` | I moved forward (+ new stage) | anchor = now, stage = new |
+| `timeline_info` | I received process information without a decision (e.g. a date) | anchor = now, stage unchanged |
+| `rejected` | Rejection | closed: closure |
+| `offer` | Offer | closed: closure |
+| `withdrawn` | I withdrew myself | closed: excluded from ghosting denominators |
 
-Zasady:
-- Kandydat MOŻE zgłosić informację o procesie w dowolnej chwili (np. w trackerze), bez
-  czekania na pytanie. Wtedy anchor = data zgłoszenia.
-- Gdy informacja jest zgłoszona w odpowiedzi na pytanie, jej faktyczna data nie jest znana.
-  Anchor = moment odpowiedzi. To **znane obciążenie** (zegar może startować do 14 dni później
-  niż kontakt), które zaniża, a nie zawyża ghosting. Portal MOŻE zapytać o datę, wtedy
-  anchor = podana data.
-- **Limit:** najwyżej 8 pytań kontrolnych na aplikację i najwyżej 180 dni od aplikacji.
-  Po przekroczeniu aplikacja jest zamykana jako `expired` (wyłączona z mianowników).
-- **Późna odpowiedź:** gdy po incydencie kandydat sam zgłosi kontakt, incydent **zostaje**
-  policzony, a dodatkowo zapisywana jest `late_reply`. Zegar startuje od nowa.
-- Wartości 14 / 30 / 8 / 180 są stałymi metodologii. Portal NIE MOŻE ich zmieniać, jeśli raport
-  ma wejść do Indeksu NoGhosting.
+Rules:
+- The candidate MAY report process information at any time (e.g. in the tracker), without
+  waiting for a check-in. In that case anchor = time of the report.
+- When the information is reported in an answer to a check-in, its actual date is unknown.
+  Anchor = time of the answer. This is a **known bias** (the clock may start up to 14 days later
+  than the contact), which underestimates rather than overestimates ghosting. The job board MAY
+  ask for the date, in which case anchor = the given date.
+- **Limit:** at most 8 check-ins per application and at most 180 days since the application.
+  When exceeded, the application is closed as `expired` (excluded from denominators).
+- **Late reply:** when, after an incident, the candidate reports a contact on their own, the
+  incident **remains** counted, and a `late_reply` is additionally recorded. The clock starts
+  over.
+- The values 14 / 30 / 8 / 180 are methodology constants. A job board MUST NOT change them if
+  its report is to be included in the NoGhosting Index.
 
-## 7. Stan aplikacji
+## 7. Application state
 
 ```mermaid
 stateDiagram-v2
-  [*] --> active: aplikacja + zgoda
-  active --> active: next_stage / timeline_info (anchor = teraz)
-  active --> active: no_contact (dzień 14)
-  active --> ghosted: 30 dni bez informacji
-  ghosted --> active: late_reply (zgłoszone przez kandydata)
+  [*] --> active: application + consent
+  active --> active: next_stage / timeline_info (anchor = now)
+  active --> active: no_contact (day 14)
+  active --> ghosted: 30 days without information
+  ghosted --> active: late_reply (reported by the candidate)
   active --> closed_rejected: rejected
   active --> closed_offer: offer
   active --> withdrawn: withdrawn
-  active --> expired: limit 8 pytań / 180 dni
+  active --> expired: limit of 8 check-ins / 180 days
   ghosted --> [*]
   closed_rejected --> [*]
   closed_offer --> [*]
@@ -168,121 +172,123 @@ stateDiagram-v2
   expired --> [*]
 ```
 
-Stan aplikacji jest **wyliczany** z listy zdarzeń, a nie przechowywany jako źródło prawdy.
-Portal przechowuje zdarzenia; funkcja `deriveState(events, now)` zwraca bieżący stan.
-Dzięki temu poprawka reguł w nowej wersji metodologii nie wymaga migracji danych.
+Application state is **derived** from the list of events, not stored as the source of truth.
+The job board stores events; the function `deriveState(events, now)` returns the current state.
+This way, a rule fix in a new methodology version requires no data migration.
 
-## 8. Model danych
+## 8. Data model
 
-### 8.1 Aplikacja
+### 8.1 Application
 
-| Pole | Typ | Wymagane | Opis |
+| Field | Type | Required | Description |
 |---|---|---|---|
-| `id` | string | ✅ | identyfikator nadany przez portal (nie wychodzi poza portal) |
-| `applied_at` | ISO 8601 UTC | ✅ | moment deklaracji aplikacji |
-| `consent_version` | string | ✅ | wersja treści zgody, którą kandydat zaakceptował |
-| `company_ref` | string | ✅ | identyfikator firmy w portalu (nie wychodzi poza portal) |
-| `dimensions` | obiekt | ❌ | wymiary z sekcji 10 |
+| `id` | string | ✅ | identifier assigned by the job board (never leaves the job board) |
+| `applied_at` | ISO 8601 UTC | ✅ | moment of the application declaration |
+| `consent_version` | string | ✅ | version of the consent text the candidate accepted |
+| `company_ref` | string | ✅ | company identifier in the job board (never leaves the job board) |
+| `dimensions` | object | ❌ | dimensions from section 10 |
 
-### 8.2 Zdarzenie
+### 8.2 Event
 
-| Pole | Typ | Opis |
+| Field | Type | Description |
 |---|---|---|
 | `application_id` | string | |
-| `at` | ISO 8601 UTC | moment zdarzenia (lub podana przez kandydata data kontaktu) |
+| `at` | ISO 8601 UTC | moment of the event (or the contact date given by the candidate) |
 | `type` | enum | `applied`, `check_in_sent`, `answer`, `self_report` |
-| `answer` | enum | dla `answer` / `self_report`: kody z sekcji 6 |
-| `stage` | enum | etap po zdarzeniu, gdy się zmienia |
+| `answer` | enum | for `answer` / `self_report`: codes from section 6 |
+| `stage` | enum | stage after the event, when it changes |
 
-## 9. Metryki
+## 9. Metrics
 
-Okres raportu: kwartał kalendarzowy. Aplikacja wchodzi do okresu, gdy jej **wynik** (incydent,
-domknięcie) nastąpił w tym okresie. Aplikacje w toku krótszym niż 30 dni od anchora nie wchodzą
-do mianowników.
+Report period: calendar quarter. An application belongs to a period when its **outcome**
+(incident, closure) occurred in that period. Applications in progress for less than 30 days
+since the anchor are not included in denominators.
 
-### 9.1 Ghosting według etapu
+### 9.1 Ghosting by stage
 
-Dla etapu *s*:
+For stage *s*:
 
 ```
-ghosting_rate(s) = aplikacje z ≥1 incydentem na etapie s
+ghosting_rate(s) = applications with ≥1 incident at stage s
                    ─────────────────────────────────────────────
-                   aplikacje, które były na etapie s i miały tam rozstrzygnięcie
-                   (incydent, przejście dalej, odmowa lub oferta)
+                   applications that were at stage s and had an outcome there
+                   (incident, moving forward, rejection or offer)
 ```
 
-Aplikacje `withdrawn` i `expired` są wyłączone z licznika i mianownika etapu, na którym
-nastąpiło wyłączenie.
+`withdrawn` and `expired` applications are excluded from the numerator and denominator of the
+stage at which the exclusion occurred.
 
-### 9.2 Pętla informacji zwrotnej
+### 9.2 Feedback loop
 
-| Metryka | Definicja |
+| Metric | Definition |
 |---|---|
-| `closure_rate` | odsetek aplikacji zakończonych odmową lub ofertą (wśród rozstrzygniętych) |
-| `median_days_to_first_info` | mediana dni od aplikacji do pierwszej informacji o procesie |
-| `stage_conversion` | odsetek aplikacji przechodzących `applied → in_process → final` |
-| `broken_promise_rate` | odsetek informacji `timeline_info`, po których nastąpił incydent |
-| `late_reply_rate` | odsetek incydentów, po których kandydat zgłosił późną odpowiedź |
+| `closure_rate` | share of applications ending in rejection or offer (among resolved ones) |
+| `median_days_to_first_info` | median days from application to the first process information |
+| `stage_conversion` | share of applications moving `applied → in_process → final` |
+| `broken_promise_rate` | share of `timeline_info` pieces of information followed by an incident |
+| `late_reply_rate` | share of incidents after which the candidate reported a late reply |
 
-### 9.3 Wskaźnik łączny
+### 9.3 Combined index
 
-Średnia ważona ghostingu z etapów. **Wagi to decyzja redakcyjna, nie wynik pomiaru**,
-i są publikowane razem z wynikiem.
+Weighted average of per-stage ghosting. **The weights are an editorial decision, not a
+measurement result**, and are published together with the result.
 
 ```
 ghosting_index = Σ w(s) · ghosting_rate(s) / Σ w(s)
 ```
 
-| Etap | Waga (propozycja, do ustalenia) |
+| Stage | Weight (proposal, to be decided) |
 |---|---|
 | `applied` | 1 |
 | `in_process` | 2 |
 | `final` | 3 |
 
-Etap z ukrytą grupą (sekcja 11) wypada z obu sum; raport zaznacza wtedy wskaźnik jako niepełny.
+A stage with a suppressed group (section 11) drops out of both sums; the report then marks the
+index as incomplete.
 
-## 10. Wymiary (kategorie)
+## 10. Dimensions (categories)
 
-Wymiary pozwalają pokazać rozkład wyników. Portal mapuje swoje kategorie na listy kanoniczne
-i deklaruje w raporcie, które wymiary dostarcza.
+Dimensions make it possible to show the distribution of results. The job board maps its
+categories to canonical lists and declares in the report which dimensions it provides.
 
-| Poziom | Wymiar | Wartości kanoniczne |
+| Level | Dimension | Canonical values |
 |---|---|---|
-| 0 (wymagany) | `stage` | sekcja 5 |
+| 0 (required) | `stage` | section 5 |
 | 1 | `job_category` | `it`, `engineering`, `manufacturing`, `logistics`, `sales`, `customer_service`, `marketing`, `finance`, `hr`, `administration`, `legal`, `healthcare`, `education`, `construction`, `retail_hospitality`, `other` |
-| 2 | `company_size` | `micro` (do 9), `small` (10–49), `medium` (50–249), `large` (250+) (klasy UE) |
-| 2 | `region` | kod ISO 3166-2 (np. `PL-24` = śląskie) |
+| 2 | `company_size` | `micro` (up to 9), `small` (10–49), `medium` (50–249), `large` (250+) (EU classes) |
+| 2 | `region` | ISO 3166-2 code (e.g. `PL-24` = Silesian Voivodeship) |
 | 2 | `work_mode` | `onsite`, `hybrid`, `remote` |
 | 2 | `seniority` | `intern`, `junior`, `mid`, `senior`, `manager` |
 
-- `job_category` to **kategoria stanowiska z oferty**, nie branża firmy. Portale zwykle
-  klasyfikują oferty według funkcji, a nie pracodawców według branży.
-- Portal dostarcza tabelę mapowania (`mapping.json`: kategoria portalu → wartość kanoniczna).
-  Kategoria bez mapowania → `other`.
-- Wymiar, którego portal nie zna dla części ofert, przyjmuje wartość `unknown`.
-- Przy łączeniu raportów z wielu portali agregowane są tylko wymiary wspólne dla wszystkich.
+- `job_category` is the **job category of the ad**, not the company's industry. Job boards
+  usually classify ads by function rather than employers by industry.
+- The job board provides a mapping table (`mapping.json`: job board category → canonical value).
+  A category without a mapping → `other`.
+- A dimension the job board does not know for some ads takes the value `unknown`.
+- When merging reports from multiple job boards, only dimensions common to all of them are
+  aggregated.
 
-## 11. Anonimizacja
+## 11. Anonymisation
 
-- **Próg grupy:** grupa (komórka tabeli) z mniej niż **20** rozstrzygniętymi aplikacjami jest
-  ukrywana (`value: null`, liczność podana jako `"<20"`).
-- **Ukrywanie wtórne:** jeśli w danym wymiarze ukryta jest dokładnie jedna grupa, a znana jest
-  suma, jej wartość dałoby się odtworzyć z pozostałych. Wtedy ukrywana jest także najmniejsza
-  z pozostałych grup.
-- Odsetki zaokrąglane do pełnych procentów, liczności do dziesiątek.
-- Raport **NIE MOŻE** zawierać identyfikatorów kandydatów, aplikacji ani firm, nazw firm,
-  dat pojedynczych zdarzeń ani wolnego tekstu od kandydatów.
-- Wyniki są publikowane jako zjawisko ogólne. Brak rankingów i wskazywania konkretnych firm.
+- **Group threshold:** a group (table cell) with fewer than **20** resolved applications is
+  suppressed (`value: null`, count given as `"<20"`).
+- **Secondary suppression:** if exactly one group in a dimension is suppressed and the total is
+  known, its value could be reconstructed from the others. In that case the smallest of the
+  remaining groups is suppressed as well.
+- Percentages rounded to whole percent, counts to tens.
+- The report **MUST NOT** contain identifiers of candidates, applications or companies, company
+  names, dates of individual events, or free text from candidates.
+- Results are published as a general phenomenon. No rankings and no naming of specific companies.
 
-## 12. Raport
+## 12. Report
 
-Format: JSON zgodny z `schema/report.schema.json` (do przygotowania). Szkic:
+Format: JSON conforming to `schema/report.schema.json` (to be prepared). Draft:
 
 ```json
 {
   "schema_version": "0.1.0",
   "methodology_version": "0.1.0",
-  "portal": "portal-partnerski",
+  "portal": "example-portal",
   "period": { "from": "2027-01-01", "to": "2027-03-31" },
   "generated_at": "2027-04-02T08:00:00Z",
   "dimensions_provided": ["stage", "job_category"],
@@ -304,40 +310,41 @@ Format: JSON zgodny z `schema/report.schema.json` (do przygotowania). Szkic:
 }
 ```
 
-Liczby w przykładzie są fikcyjne i ilustrują wyłącznie format.
+The numbers in the example are fictitious and illustrate the format only.
 
-## 13. Zgoda i RODO
+## 13. Consent and GDPR
 
-- Udział w badaniu jest dobrowolny i wymaga osobnego checkboxa przy deklaracji aplikacji
-  (nie może być domyślnie zaznaczony). Bez zgody aplikacja nie wchodzi do badania, a portal
-  NIE WYSYŁA pytań kontrolnych.
-- Portal zapisuje `consent_version` i moment zgody. Wycofanie zgody zamyka aplikację jako
-  `withdrawn` i kończy wysyłkę pytań.
-- Wzory treści (checkbox, fragment klauzuli informacyjnej, rekomendacje retencji) są
-  w `templates/rodo/` (PL/EN). To wzory do weryfikacji przez prawnika portalu, nie porada prawna.
-- Linki w pytaniach kontrolnych („1 klik, bez logowania”) MUSZĄ być podpisane (np. HMAC
-  z kluczem portalu), żeby nie dało się spreparować odpowiedzi dla cudzej aplikacji.
+- Taking part in the study is voluntary and requires a separate checkbox when declaring the
+  application (it must not be pre-checked). Without consent, the application is not part of the
+  study and the job board MUST NOT send check-ins.
+- The job board records `consent_version` and the moment of consent. Withdrawing consent closes
+  the application as `withdrawn` and stops check-ins.
+- Text templates (checkbox, privacy-notice excerpt, retention recommendations) are in
+  `templates/rodo/` (PL/EN). They are templates to be reviewed by the job board's lawyer, not
+  legal advice.
+- Links in check-ins ("one click, no login") MUST be signed (e.g. HMAC with the job board's key),
+  so that an answer for someone else's application cannot be forged.
 
-## 14. Zgodność implementacji
+## 14. Implementation conformance
 
-Implementacja jest zgodna, gdy dla każdego pliku w `test-vectors/` (lista zdarzeń + `now`)
-zwraca oczekiwany stan, etap, incydenty i harmonogram pytań, a dla zestawów agregacyjnych
-oczekiwany raport. Paczka referencyjna przechodzi wszystkie wektory w CI.
+An implementation conforms when, for every file in `test-vectors/` (list of events + `now`), it
+returns the expected state, stage, incidents and check-in schedule, and for aggregation sets the
+expected report. The reference package passes all vectors in CI.
 
-## 15. Planowane (poza wersją 0.x)
+## 15. Planned (beyond version 0.x)
 
-- **Wyróżnienia firm** (`recognitions`): publiczna, wyłącznie pozytywna lista firm, które
-  ghostują najmniej. Odłożone do czasu, aż badanie będzie szerzej znane, żeby nie wywołać
-  sporu o cel badania. Kierunek metodologii: minimalna liczba aplikacji na firmę, ranking po
-  dolnej granicy przedziału Wilsona, brak ghostingu na etapie `final`, kwalifikacja liczona
-  u portalu; zasady zgody firmy ustalane z każdym portalem.
-- Endpoint do przesyłania raportów (na start wystarcza plik JSON).
-- Pytanie o informację zwrotną przy odmowie (czy podano powód).
+- **Company recognitions** (`recognitions`): a public, purely positive list of companies that
+  ghost the least. Deferred until the study is more widely known, to avoid a dispute about the
+  study's purpose. Methodology direction: a minimum number of applications per company, ranking
+  by the lower bound of the Wilson interval, no ghosting at the `final` stage, eligibility
+  computed at the job board; company consent rules agreed with each job board.
+- An endpoint for submitting reports (a JSON file is enough to start with).
+- A question about feedback on rejection (whether a reason was given).
 
-## 16. Otwarte kwestie
+## 16. Open questions
 
-1. Wagi wskaźnika łącznego (sekcja 9.3): propozycja 1/2/3 do zatwierdzenia.
-2. Czy po incydencie wysyłać jeszcze jedno pytanie (np. dzień 60), żeby mierzyć późne odpowiedzi,
-   czy polegać tylko na zgłoszeniach kandydata.
-3. Limit 8 pytań / 180 dni: do sprawdzenia na realnych danych pierwszego portalu.
-4. Lista `job_category`: do weryfikacji na kategoriach pierwszego portalu.
+1. Combined index weights (section 9.3): proposal 1/2/3 to be approved.
+2. Whether to send one more check-in after an incident (e.g. day 60) to measure late replies, or
+   rely only on candidates' own reports.
+3. Limit of 8 check-ins / 180 days: to be checked against real data from the first job board.
+4. `job_category` list: to be verified against the first job board's categories.
